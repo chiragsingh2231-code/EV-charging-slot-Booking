@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EV Charge – Charging Slot Booking</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root {
+    --green:       #2E7D32;
+    --green-mid:   #388E3C;
+    --green-light: #43A047;
+    --green-btn:   #2E7D32;
+    --green-hover: #1B5E20;
+    --green-bg:    #E8F5E9;
+    --green-pale:  #F1F8F2;
+    --border:      #D8E0D9;
+    --text:        #1A1A1A;
+    --muted:       #6B7280;
+    --bg:          #F4F5F4;
+    --white:       #FFFFFF;
+    --red:         #D32F2F;
+    --red-bg:      #FFEBEE;
+    --yellow:      #F57F17;
+    --yellow-bg:   #FFF8E1;
+    --blue:        #1565C0;
+    --blue-bg:     #E3F2FD;
+    --nav-h:       64px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); font-size:14px; min-height:100vh; display:flex; flex-direction:column; }
+  .page { display:none; flex-direction:column; min-height:100vh; }
+  .page.active { display:flex; }
+
+  /* ── NAVBAR ── */
+  .navbar { background:var(--green); height:var(--nav-h); display:flex; align-items:center; padding:0 32px; position:sticky; top:0; z-index:200; box-shadow:0 2px 8px rgba(0,0,0,0.2); }
+  .nav-logo { font-size:22px; font-weight:800; color:#fff; letter-spacing:-0.5px; flex-shrink:0; }
+  .nav-links { display:flex; align-items:center; gap:4px; margin-left:auto; }
+  .nav-link { color:rgba(255,255,255,0.85); text-decoration:none; padding:8px 16px; border-radius:6px; font-size:14px; font-weight:500; cursor:pointer; transition:all .2s; border:none; background:transparent; font-family:'Inter',sans-serif; }
+  .nav-link:hover,.nav-link.active { color:#fff; background:rgba(255,255,255,0.15); }
+  .nav-user { display:flex; align-items:center; gap:10px; margin-left:16px; padding-left:16px; border-left:1px solid rgba(255,255,255,0.2); }
+  .nav-plate { background:rgba(255,255,255,0.15); border:1px solid rgba(255,255,255,0.25); color:#fff; padding:5px 12px; border-radius:20px; font-size:12px; font-weight:700; letter-spacing:1px; }
+  .nav-logout { color:rgba(255,255,255,0.75); background:transparent; border:1px solid rgba(255,255,255,0.3); padding:6px 14px; border-radius:6px; cursor:pointer; font-size:13px; font-family:'Inter',sans-serif; transition:all .2s; }
+  .nav-logout:hover { background:rgba(255,255,255,0.12); color:#fff; }
+
+  /* ── LOGIN PAGE ── */
+  #login-page { background:var(--bg); align-items:center; justify-content:center; padding:40px 20px; }
+  .login-card { background:var(--white); border-radius:12px; box-shadow:0 4px 24px rgba(0,0,0,0.1); padding:36px 40px 40px; width:100%; max-width:480px; }
+  .login-title { font-size:22px; font-weight:700; text-align:center; margin-bottom:24px; }
+  .role-tabs { display:flex; gap:8px; margin-bottom:24px; background:var(--bg); padding:4px; border-radius:8px; }
+  .role-tab { flex:1; padding:9px; border-radius:6px; text-align:center; cursor:pointer; font-size:14px; font-weight:500; border:none; background:transparent; color:var(--muted); transition:all .2s; font-family:'Inter',sans-serif; }
+  .role-tab.active { background:var(--white); color:var(--text); font-weight:600; box-shadow:0 1px 4px rgba(0,0,0,0.12); }
+  .form-tabs { display:flex; border-bottom:2px solid var(--border); margin-bottom:22px; }
+  .form-tab { flex:1; padding:10px; text-align:center; cursor:pointer; font-size:14px; font-weight:500; border:none; background:transparent; color:var(--muted); position:relative; font-family:'Inter',sans-serif; transition:color .2s; }
+  .form-tab.active { color:var(--green); font-weight:600; }
+  .form-tab.active::after { content:''; position:absolute; bottom:-2px; left:0; right:0; height:2px; background:var(--green); }
+  .form-panel { display:none; }
+  .form-panel.active { display:block; }
+  .field { margin-bottom:16px; }
+  .field label { display:block; font-size:13px; font-weight:500; color:var(--muted); margin-bottom:6px; }
+  .field input,.field select,.field textarea { width:100%; border:1.5px solid var(--border); border-radius:7px; padding:10px 13px; font-size:14px; font-family:'Inter',sans-serif; color:var(--text); background:var(--white); outline:none; transition:border-color .2s,box-shadow .2s; appearance:none; }
+  .field textarea { resize:vertical; min-height:72px; }
+  .field input:focus,.field select:focus,.field textarea:focus { border-color:var(--green-light); box-shadow:0 0 0 3px rgba(46,125,50,0.12); }
+  .field input.err { border-color:var(--red); box-shadow:0 0 0 3px rgba(211,47,47,0.1); }
+  .field input::placeholder { color:#B0B8B1; }
+  .plate-wrap { position:relative; }
+  .plate-wrap input { text-transform:uppercase; letter-spacing:2px; font-weight:700; font-size:15px; padding-left:40px; }
+  .plate-wrap::before { content:'🚘'; position:absolute; left:11px; top:50%; transform:translateY(-50%); font-size:16px; pointer-events:none; }
+  .hint { font-size:11px; color:#9CA3AF; margin-top:4px; }
+  .field-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .alert { display:none; padding:11px 14px; border-radius:8px; font-size:13px; margin-bottom:16px; align-items:flex-start; gap:8px; }
+  .alert.show { display:flex; }
+  .alert-error { background:var(--red-bg); border:1px solid #FFCDD2; color:var(--red); }
+  .alert-success { background:var(--green-bg); border:1px solid #C8E6C9; color:var(--green); }
+  .btn-green { width:100%; background:var(--green-btn); color:#fff; border:none; padding:12px; border-radius:7px; font-size:15px; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; transition:background .2s; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .btn-green:hover { background:var(--green-hover); }
+  .btn-green:disabled { opacity:.6; cursor:not-allowed; }
+  .link-row { text-align:center; margin-top:16px; font-size:13px; color:var(--muted); }
+  .link-row .link { color:var(--green); font-weight:600; cursor:pointer; }
+  .link-row .link:hover { text-decoration:underline; }
+  .spinner { width:16px; height:16px; border:2px solid rgba(255,255,255,0.35); border-top-color:#fff; border-radius:50%; animation:spin .6s linear infinite; display:inline-block; }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  #reg-map { height:200px; border-radius:8px; border:1.5px solid var(--border); margin-bottom:4px; z-index:1; }
+  .map-hint { font-size:11px; color:var(--muted); margin-bottom:16px; text-align:center; }
+
+  /* ── HOME PAGE ── */
+  #home-page { flex:1; }
+  .search-bar-wrap { background:var(--white); border-bottom:1px solid var(--border); padding:14px 24px; display:flex; align-items:center; justify-content:center; gap:0; }
+  .search-input { border:1.5px solid var(--border); border-right:none; border-radius:7px 0 0 7px; padding:10px 16px; font-size:14px; font-family:'Inter',sans-serif; width:360px; max-width:100%; outline:none; color:var(--text); }
+  .search-input:focus { border-color:var(--green-light); }
+  .search-btn { background:var(--green-btn); color:#fff; border:none; padding:10px 22px; border-radius:0 7px 7px 0; font-size:14px; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; transition:background .2s; height:42px; }
+  .search-btn:hover { background:var(--green-hover); }
+  .home-body { flex:1; display:grid; grid-template-columns:420px 1fr; }
+  .left-panel { background:var(--white); border-right:1px solid var(--border); overflow-y:auto; height:calc(100vh - var(--nav-h) - 70px - 48px); position:sticky; top:var(--nav-h); }
+  .panel-hdr { padding:16px 20px 12px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--white); z-index:5; }
+  .panel-hdr h2 { font-size:17px; font-weight:700; margin-bottom:3px; }
+  .panel-sub { font-size:12px; color:var(--muted); }
+  .station-list { padding:12px; display:flex; flex-direction:column; gap:10px; }
+  .station-card { background:var(--white); border:1.5px solid var(--border); border-radius:10px; padding:16px 18px; cursor:pointer; transition:all .2s; }
+  .station-card:hover { border-color:var(--green-light); box-shadow:0 2px 12px rgba(46,125,50,0.1); }
+  .station-card.selected { border-color:var(--green); background:var(--green-pale); }
+  .sc-hdr { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; }
+  .sc-name { font-size:15px; font-weight:700; }
+  .sc-dist { font-size:11px; color:var(--muted); }
+  .sc-addr { font-size:12px; color:var(--muted); margin-bottom:10px; }
+  .sc-row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .badge { font-size:11px; padding:3px 9px; border-radius:20px; font-weight:500; }
+  .badge-green { background:var(--green-bg); color:var(--green); border:1px solid #C8E6C9; }
+  .badge-yellow { background:#FFF8E1; color:var(--yellow); border:1px solid #FFE082; }
+  .badge-red { background:var(--red-bg); color:var(--red); border:1px solid #FFCDD2; }
+  .badge-grey { background:var(--bg); color:var(--muted); border:1px solid var(--border); }
+  .badge-blue { background:var(--blue-bg); color:var(--blue); border:1px solid #90CAF9; }
+  .live-badge { display:flex; align-items:center; gap:5px; font-size:11px; padding:4px 10px; border-radius:20px; font-weight:600; margin-bottom:8px; }
+  .live-dot { width:7px; height:7px; border-radius:50%; animation:pulse 1.5s ease-in-out infinite; flex-shrink:0; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .slots-count { font-size:13px; color:var(--muted); margin-bottom:10px; }
+  .book-btn { background:var(--green-btn); color:#fff; border:none; padding:8px 20px; border-radius:6px; font-size:13px; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; transition:background .2s; }
+  .book-btn:hover { background:var(--green-hover); }
+  .book-btn:disabled { opacity:.5; cursor:not-allowed; }
+
+  /* MAP */
+  .right-panel { background:#EAECEB; position:relative; display:flex; flex-direction:column; min-height:400px; }
+  .map-area { flex:1; position:relative; overflow:hidden; background:repeating-linear-gradient(0deg,transparent,transparent 39px,#D4D8D5 39px,#D4D8D5 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,#D4D8D5 39px,#D4D8D5 40px),#EEF0EE; }
+  .map-road { position:absolute; background:#D0D5D2; }
+  .map-blk { position:absolute; background:#D9DDD9; border-radius:4px; border:1px solid #C8CEC8; }
+  .map-pin { position:absolute; transform:translate(-50%,-100%); cursor:pointer; transition:transform .2s; z-index:10; display:flex; flex-direction:column; align-items:center; }
+  .map-pin:hover { transform:translate(-50%,-100%) scale(1.1); }
+  .map-pin.active { transform:translate(-50%,-100%) scale(1.15); z-index:20; }
+  .pin-bub { background:var(--white); border:2px solid var(--green); border-radius:8px; padding:4px 8px; font-size:11px; font-weight:700; color:var(--green); white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,0.18); display:flex; align-items:center; gap:3px; }
+  .pin-bub.full { border-color:var(--red); color:var(--red); }
+  .pin-bub.busy { border-color:var(--yellow); color:var(--yellow); }
+  .pin-tail { width:2px; height:8px; background:var(--green); }
+  .pin-tail.full { background:var(--red); }
+  .pin-tail.busy { background:var(--yellow); }
+  .pin-dot { width:8px; height:8px; border-radius:50%; background:var(--green); border:2px solid #fff; box-shadow:0 0 0 2px var(--green); }
+  .pin-dot.full { background:var(--red); box-shadow:0 0 0 2px var(--red); }
+  .pin-dot.busy { background:var(--yellow); box-shadow:0 0 0 2px var(--yellow); }
+  .map-legend { position:absolute; top:12px; right:12px; background:rgba(255,255,255,0.92); border:1px solid var(--border); border-radius:8px; padding:10px 14px; font-size:11px; z-index:20; }
+  .leg-title { font-weight:700; margin-bottom:6px; }
+  .leg-row { display:flex; align-items:center; gap:6px; margin-bottom:3px; color:var(--muted); }
+  .leg-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+
+  /* DETAIL DRAWER */
+  .detail-drawer { background:var(--white); border-top:1px solid var(--border); padding:18px 22px; box-shadow:0 -4px 16px rgba(0,0,0,0.07); }
+  .dd-hdr { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; }
+  .dd-name { font-size:16px; font-weight:700; margin-bottom:3px; }
+  .dd-addr { font-size:12px; color:var(--muted); }
+  .dd-close { background:none; border:1px solid var(--border); width:28px; height:28px; border-radius:6px; cursor:pointer; font-size:14px; color:var(--muted); display:flex; align-items:center; justify-content:center; transition:all .2s; }
+  .dd-close:hover { background:var(--bg); }
+  .dd-meta { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .slots-lbl { font-size:13px; font-weight:600; margin-bottom:8px; }
+  .slots-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+  .slot-btn { padding:6px 11px; border-radius:6px; font-size:12px; font-weight:500; border:1.5px solid var(--border); background:var(--white); color:var(--text); cursor:pointer; transition:all .2s; font-family:'Inter',sans-serif; }
+  .slot-btn.open { border-color:#C8E6C9; background:var(--green-bg); color:var(--green); }
+  .slot-btn.open:hover { background:#C8E6C9; border-color:var(--green); }
+  .slot-btn.picked { background:var(--green); color:#fff; border-color:var(--green); }
+  .slot-btn.taken { background:var(--red-bg); border-color:#FFCDD2; color:var(--red); cursor:not-allowed; text-decoration:line-through; }
+  .slot-btn.mine { background:#E3F2FD; border-color:#90CAF9; color:#1565C0; cursor:default; }
+  .dd-actions { display:flex; gap:10px; }
+  .dd-book { background:var(--green-btn); color:#fff; border:none; padding:10px 24px; border-radius:7px; font-size:14px; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; transition:background .2s; flex:2; }
+  .dd-book:hover { background:var(--green-hover); }
+  .dd-close2 { flex:1; padding:10px; background:var(--white); border:1.5px solid var(--border); border-radius:7px; cursor:pointer; font-size:14px; font-weight:500; font-family:'Inter',sans-serif; color:var(--muted); transition:all .2s; }
+  .dd-close2:hover { background:var(--bg); }
+  .date-row { padding:10px 12px 2px; display:flex; align-items:center; gap:8px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid var(--border); }
+  .date-row::-webkit-scrollbar { display:none; }
+  .date-lbl { font-size:12px; color:var(--muted); font-weight:600; white-space:nowrap; flex-shrink:0; }
+  .d-chip { flex-shrink:0; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:500; border:1.5px solid var(--border); background:var(--white); text-align:center; transition:all .2s; }
+  .d-chip.sel { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+  .d-chip .dn { font-weight:700; font-size:14px; }
+  .d-chip .dd { color:var(--muted); font-size:10px; }
+  .d-chip.sel .dd { color:var(--green); }
+
+  /* MY BOOKINGS */
+  #bookings-page { flex:1; }
+  .bks-body { max-width:820px; margin:32px auto; padding:0 20px; width:100%; }
+  .pg-title { font-size:22px; font-weight:700; margin-bottom:4px; }
+  .pg-sub { font-size:13px; color:var(--muted); margin-bottom:22px; }
+  .bk-tabs { display:flex; gap:6px; margin-bottom:20px; }
+  .bk-tab { padding:8px 18px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:500; border:1.5px solid var(--border); background:var(--white); color:var(--muted); transition:all .2s; font-family:'Inter',sans-serif; }
+  .bk-tab.active { background:var(--green); border-color:var(--green); color:#fff; }
+  .bk-list { display:flex; flex-direction:column; gap:12px; }
+  .bk-card { background:var(--white); border:1.5px solid var(--border); border-radius:10px; padding:18px 20px; display:flex; align-items:center; gap:16px; animation:fd .3s ease; }
+  @keyframes fd { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+  .bk-ico { width:44px; height:44px; border-radius:10px; background:var(--green-bg); display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; }
+  .bk-info { flex:1; }
+  .bk-nm { font-weight:700; font-size:15px; margin-bottom:4px; }
+  .bk-meta { font-size:12px; color:var(--muted); display:flex; gap:12px; flex-wrap:wrap; }
+  .bk-right { text-align:right; flex-shrink:0; }
+  .bk-cost { font-size:16px; font-weight:700; color:var(--green); margin-bottom:6px; }
+  .bk-cancel { font-size:12px; color:var(--red); cursor:pointer; border:1px solid #FFCDD2; background:var(--red-bg); padding:4px 10px; border-radius:5px; font-family:'Inter',sans-serif; transition:all .2s; }
+  .bk-cancel:hover { background:#FFCDD2; }
+  .empty-bk { background:var(--white); border:1.5px dashed var(--border); border-radius:10px; padding:48px 20px; text-align:center; color:var(--muted); }
+  .empty-bk .eico { font-size:40px; display:block; margin-bottom:10px; opacity:.5; }
+
+  /* BOOKING MODAL */
+  .overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:500; align-items:center; justify-content:center; padding:20px; }
+  .overlay.show { display:flex; }
+  .modal { background:var(--white); border-radius:14px; padding:28px 32px; width:100%; max-width:440px; box-shadow:0 20px 60px rgba(0,0,0,0.25); animation:pop .25s ease; }
+  @keyframes pop { from{opacity:0;transform:scale(.96) translateY(8px)} to{opacity:1;transform:scale(1) translateY(0)} }
+  .modal-title { font-size:19px; font-weight:700; margin-bottom:4px; }
+  .modal-sub { font-size:13px; color:var(--muted); margin-bottom:20px; }
+  .modal-info { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:18px; display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .mi { display:flex; flex-direction:column; gap:2px; }
+  .mi-lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; }
+  .mi-val { font-size:14px; font-weight:600; }
+  .mi-val.g { color:var(--green); }
+  .pwr-lbl { font-size:13px; font-weight:600; margin-bottom:8px; }
+  .pwr-opts { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:18px; }
+  .pwr-opt { border:1.5px solid var(--border); border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all .2s; }
+  .pwr-opt.sel { border-color:var(--green); background:var(--green-bg); }
+  .pwr-opt .pk { font-size:15px; font-weight:700; }
+  .pwr-opt .pt { font-size:10px; color:var(--muted); text-transform:uppercase; }
+  .pwr-opt .pr { font-size:11px; color:var(--green); font-weight:600; }
+  .pwr-opt.sel .pk { color:var(--green); }
+  .m-err { display:none; padding:10px 14px; border-radius:8px; font-size:13px; margin-bottom:14px; background:var(--red-bg); border:1px solid #FFCDD2; color:var(--red); }
+  .m-err.show { display:block; }
+  .m-actions { display:flex; gap:10px; }
+  .m-confirm { flex:1; background:var(--green-btn); color:#fff; border:none; padding:12px; border-radius:7px; font-size:14px; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; transition:background .2s; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .m-confirm:hover { background:var(--green-hover); }
+  .m-confirm:disabled { opacity:.6; cursor:not-allowed; }
+  .m-cancel { flex:1; padding:12px; background:var(--white); border:1.5px solid var(--border); border-radius:7px; cursor:pointer; font-size:14px; font-weight:500; font-family:'Inter',sans-serif; color:var(--muted); transition:all .2s; }
+  .m-cancel:hover { background:var(--bg); }
+
+  /* TOAST */
+  .toast { position:fixed; bottom:24px; right:24px; background:var(--white); border:1.5px solid var(--border); border-left:4px solid var(--green); border-radius:10px; padding:14px 20px; display:none; align-items:center; gap:10px; font-size:14px; max-width:320px; z-index:999; box-shadow:0 8px 24px rgba(0,0,0,0.14); animation:tup .3s ease; }
+  .toast.show { display:flex; }
+  .toast.err { border-left-color:var(--red); }
+  @keyframes tup { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  .footer { background:#212121; color:rgba(255,255,255,.7); text-align:center; padding:14px; font-size:13px; }
+
+  /* ══ OWNER PORTAL ══ */
+  #owner-portal-page { flex:1; background:var(--bg); }
+  .portal-nav { background:var(--green); height:var(--nav-h); display:flex; align-items:center; padding:0 32px; position:sticky; top:0; z-index:200; box-shadow:0 2px 8px rgba(0,0,0,0.2); gap:16px; }
+  .portal-nav-logo { font-size:20px; font-weight:800; color:#fff; }
+  .portal-station-name { color:rgba(255,255,255,0.85); font-size:14px; font-weight:500; padding:6px 14px; background:rgba(255,255,255,0.12); border-radius:20px; }
+  .portal-body { max-width:1200px; margin:0 auto; padding:32px 24px; }
+  .portal-header { background:var(--white); border-radius:14px; padding:24px 28px; margin-bottom:24px; border:1.5px solid var(--border); box-shadow:0 2px 8px rgba(0,0,0,0.06); }
+  .portal-header-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px; }
+  .portal-station-title { font-size:24px; font-weight:800; color:var(--green); margin-bottom:3px; }
+  .portal-station-sub { font-size:13px; color:var(--muted); }
+  .portal-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+  .stat-card { background:var(--bg); border-radius:10px; padding:16px; border:1.5px solid var(--border); text-align:center; }
+  .stat-num { font-size:28px; font-weight:800; margin-bottom:3px; }
+  .stat-lbl { font-size:12px; color:var(--muted); font-weight:500; }
+  .stat-card.total .stat-num { color:var(--text); }
+  .stat-card.avail .stat-num { color:var(--green); }
+  .stat-card.charging .stat-num { color:var(--yellow); }
+  .stat-card.maint .stat-num { color:var(--red); }
+  .charger-section-title { font-size:17px; font-weight:700; margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+  .charger-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; }
+  .charger-card { background:var(--white); border:2px solid var(--border); border-radius:14px; padding:20px 16px; cursor:pointer; transition:all .25s; text-align:center; position:relative; overflow:hidden; }
+  .charger-card::before { content:''; position:absolute; top:0; left:0; right:0; height:4px; background:var(--border); border-radius:14px 14px 0 0; transition:background .25s; }
+  .charger-card.available::before { background:var(--green); }
+  .charger-card.charging::before { background:var(--yellow); }
+  .charger-card.maintenance::before { background:var(--red); }
+  .charger-card.available { border-color:#C8E6C9; }
+  .charger-card.charging { border-color:#FFE082; }
+  .charger-card.maintenance { border-color:#FFCDD2; }
+  .charger-card:hover { transform:translateY(-3px); box-shadow:0 8px 24px rgba(0,0,0,0.12); }
+  .charger-id { font-size:13px; font-weight:600; color:var(--muted); margin-bottom:10px; }
+  .charger-icon { font-size:36px; margin-bottom:10px; display:block; }
+  .charger-status { font-size:13px; font-weight:700; padding:5px 14px; border-radius:20px; display:inline-flex; align-items:center; gap:5px; margin-bottom:10px; }
+  .charger-status.available { background:var(--green-bg); color:var(--green); }
+  .charger-status.charging { background:var(--yellow-bg); color:var(--yellow); }
+  .charger-status.maintenance { background:var(--red-bg); color:var(--red); }
+  .charger-plate { font-size:13px; font-weight:700; color:var(--text); letter-spacing:1.5px; background:var(--bg); padding:5px 10px; border-radius:6px; margin-bottom:8px; font-family:monospace; }
+  .charger-timer { font-size:18px; font-weight:800; color:var(--yellow); margin-bottom:6px; font-family:monospace; }
+  .charger-action-hint { font-size:11px; color:var(--muted); }
+  .charger-type-badge { font-size:11px; color:var(--muted); margin-top:6px; }
+
+  /* CAMERA MODAL */
+  .camera-modal-inner { background:var(--white); border-radius:16px; padding:0; width:100%; max-width:520px; box-shadow:0 20px 60px rgba(0,0,0,0.35); overflow:hidden; animation:pop .25s ease; }
+  .camera-header { background:var(--green); padding:18px 24px; color:#fff; display:flex; justify-content:space-between; align-items:center; }
+  .camera-header-title { font-size:17px; font-weight:700; }
+  .camera-close-btn { background:rgba(255,255,255,0.15); border:none; color:#fff; width:30px; height:30px; border-radius:6px; cursor:pointer; font-size:16px; display:flex; align-items:center; justify-content:center; }
+  .camera-body { padding:24px; }
+  .camera-feed-wrap { position:relative; background:#1a1a1a; border-radius:12px; overflow:hidden; margin-bottom:16px; }
+  #camera-video { width:100%; max-height:280px; object-fit:cover; display:block; }
+  #camera-canvas { display:none; }
+  #captured-preview { width:100%; max-height:280px; object-fit:cover; border-radius:12px; display:none; margin-bottom:16px; }
+  .camera-overlay-text { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.6); color:#fff; font-size:12px; padding:4px 12px; border-radius:20px; white-space:nowrap; }
+  .scan-result-box { background:var(--bg); border:2px dashed var(--border); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .scan-result-box.success { border-color:var(--green); background:var(--green-bg); }
+  .scan-result-box.error { border-color:var(--red); background:var(--red-bg); }
+  .scan-label { font-size:11px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.6px; margin-bottom:6px; }
+  .scan-plate { font-size:24px; font-weight:800; letter-spacing:3px; font-family:monospace; color:var(--text); }
+  .scan-plate-edit { font-size:20px; font-weight:700; letter-spacing:2px; font-family:monospace; padding:8px 12px; border:2px solid var(--green); border-radius:8px; width:100%; text-transform:uppercase; outline:none; background:var(--white); }
+  .scan-booking-info { font-size:13px; margin-top:8px; }
+  .cam-btn-row { display:flex; gap:10px; }
+  .cam-btn { flex:1; padding:12px; border-radius:8px; border:none; font-size:14px; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; transition:all .2s; display:flex; align-items:center; justify-content:center; gap:6px; }
+  .cam-btn.primary { background:var(--green); color:#fff; }
+  .cam-btn.primary:hover { background:var(--green-hover); }
+  .cam-btn.secondary { background:var(--bg); color:var(--text); border:1.5px solid var(--border); }
+  .cam-btn.secondary:hover { background:var(--border); }
+  .cam-btn.danger { background:var(--red); color:#fff; }
+  .cam-btn.danger:hover { background:#b71c1c; }
+  .cam-btn:disabled { opacity:.5; cursor:not-allowed; }
+  .ocr-loading { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:14px; }
+  .ocr-spinner { width:20px; height:20px; border:2px solid var(--border); border-top-color:var(--green); border-radius:50%; animation:spin .7s linear infinite; }
+
+  /* CHARGER ACTION MODAL */
+  .ch-action-modal { background:var(--white); border-radius:16px; padding:28px; width:100%; max-width:380px; box-shadow:0 20px 60px rgba(0,0,0,0.25); animation:pop .25s ease; }
+  .ch-action-title { font-size:18px; font-weight:700; margin-bottom:4px; }
+  .ch-action-sub { font-size:13px; color:var(--muted); margin-bottom:20px; }
+  .ch-action-status { background:var(--bg); border-radius:10px; padding:14px; margin-bottom:20px; }
+  .ch-action-status-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:13px; }
+  .ch-action-status-row:last-child { margin-bottom:0; }
+  .ch-action-status-key { color:var(--muted); }
+  .ch-action-status-val { font-weight:600; }
+  .ch-action-btns { display:flex; flex-direction:column; gap:8px; }
+  .ch-act-btn { padding:12px 16px; border-radius:8px; border:1.5px solid var(--border); background:var(--white); font-size:14px; font-weight:600; cursor:pointer; font-family:'Inter',sans-serif; transition:all .2s; display:flex; align-items:center; gap:10px; text-align:left; }
+  .ch-act-btn:hover { background:var(--bg); }
+  .ch-act-btn.start { border-color:var(--green); color:var(--green); }
+  .ch-act-btn.start:hover { background:var(--green-bg); }
+  .ch-act-btn.end { border-color:var(--red); color:var(--red); }
+  .ch-act-btn.end:hover { background:var(--red-bg); }
+  .ch-act-btn.maint { border-color:var(--yellow); color:var(--yellow); }
+  .ch-act-btn.maint:hover { background:var(--yellow-bg); }
+  .ch-act-btn.avail { border-color:var(--green); color:var(--green); }
+  .ch-act-btn.avail:hover { background:var(--green-bg); }
+  .ch-act-btn.cancel-act { color:var(--muted); margin-top:4px; }
+  .ch-act-btn .act-icon { font-size:20px; }
+  .ch-act-btn .act-desc { font-size:11px; color:var(--muted); font-weight:400; }
+
+  /* BOOKING INFO SECTION IN PORTAL */
+  .portal-bookings { background:var(--white); border-radius:14px; padding:24px 28px; border:1.5px solid var(--border); box-shadow:0 2px 8px rgba(0,0,0,0.06); margin-top:24px; }
+  .portal-bk-row { display:flex; align-items:center; gap:12px; padding:12px; background:var(--bg); border-radius:8px; margin-bottom:8px; }
+  .portal-bk-time { font-size:13px; font-weight:700; color:var(--green); min-width:50px; }
+  .portal-bk-plate { font-size:12px; font-weight:700; color:var(--text); letter-spacing:1px; font-family:monospace; padding:2px 8px; background:var(--border); border-radius:4px; }
+  .portal-bk-status { margin-left:auto; font-size:11px; padding:3px 10px; border-radius:20px; font-weight:600; }
+  .portal-bk-status.pending { background:var(--blue-bg); color:var(--blue); }
+  .portal-bk-status.active { background:var(--green-bg); color:var(--green); }
+  .portal-bk-status.done { background:var(--bg); color:var(--muted); }
+
+  @media(max-width:800px){
+    .home-body{grid-template-columns:1fr}
+    .left-panel{height:auto;position:static}
+    .right-panel{min-height:320px}
+    .navbar{padding:0 16px}
+    .portal-stats{grid-template-columns:repeat(2,1fr)}
+    .charger-grid{grid-template-columns:repeat(2,1fr)}
+    .field-row{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast"><span id="t-ico">✅</span><span id="t-msg">Done!</span></div>
+
+<!-- ══════════════════════════════════
+     PAGE: LOGIN
+══════════════════════════════════ -->
+<div class="page active" id="login-page">
+  <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px 20px">
+    <div class="login-card">
+      <div class="login-title">⚡ EV Charging Portal</div>
+      <div class="role-tabs">
+        <button class="role-tab active" id="rt-c" onclick="setRole('customer')">🚘 Customer</button>
+        <button class="role-tab" id="rt-o" onclick="setRole('owner')">🏢 Station Owner</button>
+      </div>
+
+      <!-- CUSTOMER SECTION -->
+      <div id="sec-customer">
+        <div class="form-tabs">
+          <button class="form-tab active" id="ft-li" onclick="setFormTab('login')">Login</button>
+          <button class="form-tab" id="ft-rg" onclick="setFormTab('register')">Register</button>
+        </div>
+        <div class="form-panel active" id="fp-login">
+          <div class="alert alert-error" id="li-err"><span>⚠️</span><span id="li-err-m">Login credentials are wrong. Please try again.</span></div>
+          <div class="alert alert-success" id="li-ok"><span>✅</span><span>Login successful! Loading dashboard...</span></div>
+          <div class="field"><label>Vehicle Number Plate</label><div class="plate-wrap"><input type="text" id="li-plate" placeholder="MH12AB1234" maxlength="12" oninput="this.value=this.value.toUpperCase()" onkeydown="if(event.key==='Enter')doLogin()"></div><div class="hint">e.g. DL8CAB5678 · MH12AB1234 · UP16BX9900</div></div>
+          <div class="field"><label>Mobile Number</label><input type="tel" id="li-mob" placeholder="Enter 10-digit mobile number" maxlength="10" onkeydown="if(event.key==='Enter')doLogin()"></div>
+          <button class="btn-green" id="li-btn" onclick="doLogin()">Login</button>
+          <div class="link-row">New vehicle? <span class="link" onclick="setFormTab('register')">Register here</span></div>
+        </div>
+        <div class="form-panel" id="fp-reg">
+          <div class="alert alert-error" id="rg-err"><span>⚠️</span><span id="rg-err-m">This plate is already registered.</span></div>
+          <div class="alert alert-success" id="rg-ok"><span>✅</span><span>Vehicle registered! You can now log in.</span></div>
+          <div class="field"><label>Full Name</label><input type="text" id="rg-name" placeholder="e.g. Rahul Sharma"></div>
+          <div class="field"><label>Vehicle Number Plate</label><div class="plate-wrap"><input type="text" id="rg-plate" placeholder="MH12AB1234" maxlength="12" oninput="this.value=this.value.toUpperCase()"></div></div>
+          <div class="field-row">
+            <div class="field"><label>Mobile Number</label><input type="tel" id="rg-mob" placeholder="10-digit mobile" maxlength="10"></div>
+            <div class="field"><label>Car Model</label><input type="text" id="rg-model" placeholder="Tata Nexon EV"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Connector Type</label><select id="rg-con"><option value="">— Select —</option><option>CCS2</option><option>CHAdeMO</option><option>Type-2</option><option>GB/T</option><option>Bharat AC-001</option><option>Bharat DC-001</option></select></div>
+            <div class="field"><label>Battery (kWh)</label><input type="number" id="rg-bat" placeholder="e.g. 40" min="5" max="250"></div>
+          </div>
+          <button class="btn-green" id="rg-btn" onclick="doRegister()">Register Vehicle</button>
+          <div class="link-row">Already registered? <span class="link" onclick="setFormTab('login')">Login</span></div>
+        </div>
+      </div>
+
+      <!-- OWNER SECTION -->
+      <div id="sec-owner" style="display:none">
+        <div class="form-tabs">
+          <button class="form-tab active" id="ow-ft-li" onclick="setOwnerTab('login')">Login</button>
+          <button class="form-tab" id="ow-ft-rg" onclick="setOwnerTab('register')">Register Station</button>
+        </div>
+
+        <!-- Owner Login -->
+        <div class="form-panel active" id="ow-fp-login">
+          <div class="alert alert-error" id="ow-err"><span>⚠️</span><span id="ow-err-m">Invalid credentials. Please try again.</span></div>
+          <div class="alert alert-success" id="ow-ok"><span>✅</span><span>Welcome! Loading your station portal...</span></div>
+          <div class="field"><label>Station Name</label><input type="text" id="ow-station" placeholder="Enter your station name" onkeydown="if(event.key==='Enter')doOwnerLogin()"></div>
+          <div class="field"><label>License Number</label><input type="text" id="ow-lic" placeholder="Enter license number" onkeydown="if(event.key==='Enter')doOwnerLogin()"></div>
+          <div class="field"><label>Password</label><input type="password" id="ow-pass" placeholder="Password" onkeydown="if(event.key==='Enter')doOwnerLogin()"></div>
+          <button class="btn-green" id="ow-btn" onclick="doOwnerLogin()">Login to Station Portal</button>
+          <div class="link-row">New station? <span class="link" onclick="setOwnerTab('register')">Register here</span></div>
+        </div>
+
+        <!-- Owner Registration -->
+        <div class="form-panel" id="ow-fp-reg" style="max-height:70vh;overflow-y:auto;padding-right:4px">
+          <div class="alert alert-error" id="owrg-err"><span>⚠️</span><span id="owrg-err-m">Please fill all fields.</span></div>
+          <div class="alert alert-success" id="owrg-ok"><span>✅</span><span>Station registered! Please login.</span></div>
+          <div class="field-row">
+            <div class="field"><label>Station Name *</label><input type="text" id="owrg-name" placeholder="e.g. GreenPower EV Hub"></div>
+            <div class="field"><label>Owner Full Name *</label><input type="text" id="owrg-owner" placeholder="e.g. Arjun Mehta"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Mobile Number *</label><input type="tel" id="owrg-mob" placeholder="10-digit number" maxlength="10"></div>
+            <div class="field"><label>License No. *</label><input type="text" id="owrg-lic" placeholder="e.g. EV-LIC-2024-001"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>No. of Chargers *</label><input type="number" id="owrg-num" placeholder="e.g. 4" min="1" max="50" value="4"></div>
+            <div class="field"><label>Charger Type *</label><select id="owrg-type"><option value="">— Select —</option><option>CCS2 (DC Fast)</option><option>CHAdeMO</option><option>Type-2 (AC)</option><option>GB/T</option><option>Bharat AC-001</option><option>Bharat DC-001</option><option>Multi-Type</option></select></div>
+          </div>
+          <div class="field"><label>Station Address *</label><textarea id="owrg-addr" placeholder="Full address of your charging station"></textarea></div>
+          <div class="field">
+            <label>📍 Select Location on Map <span style="font-weight:400;color:var(--muted)">(click to place pin)</span></label>
+            <div id="reg-map"></div>
+            <div class="map-hint" id="map-coord-hint">Click on the map to set your station location</div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Password *</label><input type="password" id="owrg-pass" placeholder="Create a strong password"></div>
+            <div class="field"><label>Confirm Password *</label><input type="password" id="owrg-pass2" placeholder="Repeat password"></div>
+          </div>
+          <button class="btn-green" id="owrg-btn" onclick="doOwnerRegister()">Register Station</button>
+          <div class="link-row">Already registered? <span class="link" onclick="setOwnerTab('login')">Login</span></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+  <footer class="footer">EV Charging Slot Booking System</footer>
+</div>
+
+
+<!-- ══════════════════════════════════
+     PAGE: HOME
+══════════════════════════════════ -->
+<div class="page" id="home-page">
+  <nav class="navbar">
+    <div class="nav-logo">⚡ EV Charge</div>
+    <div class="nav-links">
+      <button class="nav-link active" onclick="showSec('home',this)">Home</button>
+      <button class="nav-link" onclick="showSec('home',this)">Stations</button>
+      <button class="nav-link" onclick="showSec('bookings',this)">My Booking</button>
+      <div class="nav-user">
+        <div class="nav-plate" id="nav-pl">—</div>
+        <button class="nav-logout" onclick="doLogout()">Logout</button>
+      </div>
+    </div>
+  </nav>
+
+  <div id="s-home" style="flex:1;display:flex;flex-direction:column">
+    <div class="search-bar-wrap">
+      <input class="search-input" id="s-inp" placeholder="Search charging station..." oninput="filterSt(this.value)">
+      <button class="search-btn" onclick="filterSt(document.getElementById('s-inp').value)">Search</button>
+    </div>
+    <div class="home-body">
+      <div class="left-panel">
+        <div class="panel-hdr">
+          <h2>Nearby Stations</h2>
+          <div class="panel-sub" id="st-count">Loading stations...</div>
+        </div>
+        <div class="date-row">
+          <div class="date-lbl">📅</div>
+          <div id="date-chips" style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1"></div>
+        </div>
+        <div class="station-list" id="st-list"></div>
+      </div>
+      <div class="right-panel">
+        <div class="map-area" id="map-area">
+          <div class="map-road" style="left:0;top:44%;width:100%;height:16px;transform:rotate(-2deg)"></div>
+          <div class="map-road" style="left:0;top:22%;width:100%;height:12px;transform:rotate(1deg)"></div>
+          <div class="map-road" style="left:0;top:70%;width:100%;height:12px;transform:rotate(-1.5deg)"></div>
+          <div class="map-road" style="left:34%;top:0;width:16px;height:100%"></div>
+          <div class="map-road" style="left:67%;top:0;width:16px;height:100%;transform:skewX(2deg)"></div>
+          <div class="map-blk" style="left:4%;top:7%;width:24%;height:13%"></div>
+          <div class="map-blk" style="left:50%;top:4%;width:14%;height:16%"></div>
+          <div class="map-blk" style="left:73%;top:5%;width:20%;height:14%"></div>
+          <div class="map-blk" style="left:4%;top:28%;width:22%;height:13%"></div>
+          <div class="map-blk" style="left:42%;top:52%;width:20%;height:14%"></div>
+          <div class="map-blk" style="left:72%;top:54%;width:22%;height:16%"></div>
+          <div class="map-blk" style="left:6%;top:54%;width:24%;height:14%"></div>
+          <div class="map-blk" style="left:5%;top:78%;width:28%;height:14%"></div>
+          <div class="map-blk" style="left:53%;top:77%;width:16%;height:13%"></div>
+          <div id="map-pins"></div>
+          <div class="map-legend">
+            <div class="leg-title">Legend</div>
+            <div class="leg-row"><div class="leg-dot" style="background:var(--green)"></div> Available</div>
+            <div class="leg-row"><div class="leg-dot" style="background:var(--yellow)"></div> Almost Full</div>
+            <div class="leg-row"><div class="leg-dot" style="background:var(--red)"></div> Full</div>
+          </div>
+          <div style="position:absolute;bottom:12px;left:12px;font-size:11px;color:var(--muted);background:rgba(255,255,255,.8);padding:4px 8px;border-radius:5px">📍 Click a station pin to view details</div>
+        </div>
+        <div class="detail-drawer" id="dd" style="display:none">
+          <div class="dd-hdr">
+            <div><div class="dd-name" id="dd-name">—</div><div class="dd-addr" id="dd-addr">—</div></div>
+            <button class="dd-close" onclick="closeDd()">✕</button>
+          </div>
+          <div class="dd-meta" id="dd-meta"></div>
+          <div id="dd-live-chargers" style="margin-bottom:10px"></div>
+          <div class="slots-lbl">Available Time Slots <span style="font-size:11px;color:var(--muted);font-weight:400">— tap to select</span></div>
+          <div class="slots-row" id="dd-slots"></div>
+          <div class="dd-actions">
+            <button class="dd-book" id="dd-book" onclick="openModal()">⚡ Book Slot</button>
+            <button class="dd-close2" onclick="closeDd()">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="s-bookings" style="display:none;flex:1;flex-direction:column">
+    <div class="bks-body">
+      <div class="pg-title">My Bookings</div>
+      <div class="pg-sub" id="bk-sub">Your charging sessions</div>
+      <div class="bk-tabs">
+        <button class="bk-tab active" onclick="bkFilter('upcoming',this)">Upcoming</button>
+        <button class="bk-tab" onclick="bkFilter('past',this)">Past</button>
+        <button class="bk-tab" onclick="bkFilter('all',this)">All</button>
+      </div>
+      <div class="bk-list" id="bk-list"></div>
+    </div>
+  </div>
+  <footer class="footer">EV Charging Slot Booking System</footer>
+</div>
+
+
+<!-- ══════════════════════════════════
+     PAGE: OWNER PORTAL
+══════════════════════════════════ -->
+<div class="page" id="owner-portal-page">
+  <nav class="portal-nav">
+    <div class="portal-nav-logo">⚡ EV Charge</div>
+    <div class="portal-station-name" id="portal-station-name-nav">Station Portal</div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
+      <span style="color:rgba(255,255,255,0.75);font-size:13px" id="portal-owner-name-nav"></span>
+      <button class="nav-logout" onclick="doOwnerLogout()">Logout</button>
+    </div>
+  </nav>
+  <div class="portal-body">
+    <div class="portal-header">
+      <div class="portal-header-top">
+        <div>
+          <div class="portal-station-title" id="portal-station-title">Station Name</div>
+          <div class="portal-station-sub" id="portal-station-sub">Loading...</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span style="font-size:12px;color:var(--muted)">Live updates</span>
+          <div class="live-dot" style="width:10px;height:10px;background:var(--green);border-radius:50%;animation:pulse 1.5s infinite"></div>
+        </div>
+      </div>
+      <div class="portal-stats">
+        <div class="stat-card total"><div class="stat-num" id="stat-total">0</div><div class="stat-lbl">Total Chargers</div></div>
+        <div class="stat-card avail"><div class="stat-num" id="stat-avail">0</div><div class="stat-lbl">Available</div></div>
+        <div class="stat-card charging"><div class="stat-num" id="stat-charging">0</div><div class="stat-lbl">In Use</div></div>
+        <div class="stat-card maint"><div class="stat-num" id="stat-maint">0</div><div class="stat-lbl">Maintenance</div></div>
+      </div>
+    </div>
+
+    <div class="charger-section-title">⚡ Charger Management <span style="font-size:13px;color:var(--muted);font-weight:400">— tap any charger to manage</span></div>
+    <div class="charger-grid" id="charger-grid"></div>
+
+    <div class="portal-bookings">
+      <div class="charger-section-title" style="margin-bottom:16px">📋 Today's Bookings</div>
+      <div id="portal-bk-list"></div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════
+     BOOKING MODAL
+══════════════════════════════════ -->
+<div class="overlay" id="modal-ov">
+  <div class="modal">
+    <div class="modal-title">⚡ Confirm Booking</div>
+    <div class="modal-sub" id="m-sub">Review your slot details before confirming</div>
+    <div class="modal-info">
+      <div class="mi"><div class="mi-lbl">Station</div><div class="mi-val" id="m-st">—</div></div>
+      <div class="mi"><div class="mi-lbl">Date</div><div class="mi-val" id="m-dt">—</div></div>
+      <div class="mi"><div class="mi-lbl">Time Slot</div><div class="mi-val g" id="m-sl">—</div></div>
+      <div class="mi"><div class="mi-lbl">Vehicle Plate</div><div class="mi-val" id="m-pl" style="letter-spacing:2px;font-family:monospace">—</div></div>
+      <div class="mi"><div class="mi-lbl">Est. Cost</div><div class="mi-val g" id="m-ct">—</div></div>
+      <div class="mi"><div class="mi-lbl">Duration</div><div class="mi-val">1 Hour</div></div>
+    </div>
+    <div class="pwr-lbl">Select Charging Power</div>
+    <div class="pwr-opts">
+      <div class="pwr-opt sel" onclick="pickPwr(this,'7.4','AC Slow',6)"><div class="pt">AC Slow</div><div class="pk">7.4 kW</div><div class="pr">₹6/kWh</div></div>
+      <div class="pwr-opt" onclick="pickPwr(this,'50','DC Fast',12)"><div class="pt">DC Fast</div><div class="pk">50 kW</div><div class="pr">₹12/kWh</div></div>
+      <div class="pwr-opt" onclick="pickPwr(this,'150','Ultra',18)"><div class="pt">Ultra Fast</div><div class="pk">150 kW</div><div class="pr">₹18/kWh</div></div>
+    </div>
+    <div class="m-err" id="m-err"></div>
+    <div class="m-actions">
+      <button class="m-cancel" onclick="closeModal()">Cancel</button>
+      <button class="m-confirm" onclick="confirmBook()" id="m-conf">Confirm Booking</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════
+     CHARGER ACTION MODAL
+══════════════════════════════════ -->
+<div class="overlay" id="ch-action-overlay">
+  <div class="ch-action-modal">
+    <div class="ch-action-title" id="ch-action-title">Charger #1</div>
+    <div class="ch-action-sub" id="ch-action-sub">Manage this charging station</div>
+    <div class="ch-action-status" id="ch-action-status"></div>
+    <div class="ch-action-btns" id="ch-action-btns"></div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════
+     CAMERA SCAN MODAL
+══════════════════════════════════ -->
+<div class="overlay" id="camera-overlay">
+  <div class="camera-modal-inner">
+    <div class="camera-header">
+      <div class="camera-header-title">📷 Scan Vehicle Number Plate</div>
+      <button class="camera-close-btn" onclick="closeCamera()">✕</button>
+    </div>
+    <div class="camera-body">
+      <div class="camera-feed-wrap" id="camera-feed-wrap">
+        <video id="camera-video" autoplay muted playsinline></video>
+        <canvas id="camera-canvas"></canvas>
+        <div class="camera-overlay-text" id="cam-overlay-txt">Position the number plate within view</div>
+      </div>
+      <img id="captured-preview" src="" alt="Captured">
+      <div id="scan-status-wrap" style="display:none;margin-bottom:16px">
+        <div class="ocr-loading" id="ocr-loading" style="display:none"><div class="ocr-spinner"></div><span>Scanning number plate...</span></div>
+        <div class="scan-result-box" id="scan-result-box">
+          <div class="scan-label">Detected Number Plate</div>
+          <input class="scan-plate-edit" id="scan-plate-input" type="text" maxlength="15" oninput="this.value=this.value.toUpperCase()" placeholder="Edit if incorrect">
+          <div id="scan-booking-result" class="scan-booking-info" style="margin-top:10px"></div>
+        </div>
+      </div>
+      <div class="cam-btn-row" id="cam-btn-row">
+        <button class="cam-btn secondary" onclick="closeCamera()" id="cam-cancel-btn">Cancel</button>
+        <button class="cam-btn primary" onclick="captureFrame()" id="cam-capture-btn">📸 Capture</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════
+// DATABASE LAYER
+// ═══════════════════════════════════════════════════════════════
+const DB = {
+  // ─ Users (customers) ─
+  get users()    { return JSON.parse(localStorage.getItem('ev_u')||'[]'); },
+  set users(v)   { localStorage.setItem('ev_u',JSON.stringify(v)); },
+  get bookings() { return JSON.parse(localStorage.getItem('ev_b')||'[]'); },
+  set bookings(v){ localStorage.setItem('ev_b',JSON.stringify(v)); },
+  getSession()   { try{return JSON.parse(sessionStorage.getItem('ev_s'));}catch{return null;} },
+  setSession(u)  { sessionStorage.setItem('ev_s',JSON.stringify(u)); },
+  clearSession() { sessionStorage.removeItem('ev_s'); },
+  findUser(plate,mob){ return this.users.find(u=>u.plate.toUpperCase()===plate.toUpperCase().trim()&&u.mobile.trim()===mob.trim()); },
+  plateTaken(p)  { return this.users.some(u=>u.plate.toUpperCase()===p.toUpperCase().trim()); },
+  addUser(u)     { const a=this.users; a.push(u); this.users=a; },
+  addBooking(b)  { const a=this.bookings; a.push(b); this.bookings=a; },
+  delBooking(id) { this.bookings=this.bookings.filter(b=>b.id!==id); },
+  myBks(plate)   { return this.bookings.filter(b=>b.plate===plate.toUpperCase()); },
+  isBooked(sid,dt,sl){ return this.bookings.some(b=>b.sid===sid&&b.date===dt&&b.slot===sl); },
+  isMine(pl,sid,dt,sl){ return this.bookings.some(b=>b.plate===pl&&b.sid===sid&&b.date===dt&&b.slot===sl); },
+  getStationBookings(sid,dt){ return this.bookings.filter(b=>b.sid===sid&&b.date===dt); },
+  findBookingByPlate(sid,plate,slot){ return this.bookings.find(b=>b.sid===sid&&b.plate===plate.toUpperCase().trim()&&b.slot===slot); },
+  findBookingByPlateAny(sid,plate,dt){ return this.bookings.filter(b=>b.sid===sid&&b.plate===plate.toUpperCase().trim()&&b.date===dt); },
+
+  // ─ Registered Stations (owners) ─
+  get regStations() { return JSON.parse(localStorage.getItem('ev_reg_stations')||'[]'); },
+  set regStations(v){ localStorage.setItem('ev_reg_stations',JSON.stringify(v)); },
+  addRegStation(s)  { const a=this.regStations; a.push(s); this.regStations=a; },
+  licTaken(lic)     { return this.regStations.some(s=>s.licenseNo.toLowerCase()===lic.toLowerCase().trim()); },
+  findOwnerStation(stationName,lic,pass){
+    return this.regStations.find(s=>
+      s.stationName.toLowerCase()===stationName.toLowerCase().trim()&&
+      s.licenseNo.toLowerCase()===lic.toLowerCase().trim()&&
+      s.password===pass
+    );
+  },
+
+  // ─ Charger State ─
+  getChargers(stId){ return JSON.parse(localStorage.getItem('ev_ch_'+stId)||'[]'); },
+  setChargers(stId,ch){ localStorage.setItem('ev_ch_'+stId,JSON.stringify(ch)); },
+  initChargers(stId,num,type){
+    if(this.getChargers(stId).length) return;
+    const ch=[];
+    for(let i=1;i<=num;i++) ch.push({id:i,status:'available',plate:null,sessionStart:null,sessionEnd:null,bookingId:null,type});
+    this.setChargers(stId,ch);
+  },
+  updateCharger(stId,chId,update){
+    const chs=this.getChargers(stId);
+    const idx=chs.findIndex(c=>c.id===chId);
+    if(idx>=0){ Object.assign(chs[idx],update); this.setChargers(stId,chs); }
+  },
+
+  // ─ Owner Session ─
+  getOwnerSession(){ try{return JSON.parse(sessionStorage.getItem('ev_ow'));}catch{return null;} },
+  setOwnerSession(s){ sessionStorage.setItem('ev_ow',JSON.stringify(s)); },
+  clearOwnerSession(){ sessionStorage.removeItem('ev_ow'); },
+};
+
+// ═══════════════════════════════════════════════════════════════
+// STATIONS DATA
+// ═══════════════════════════════════════════════════════════════
+const STATIONS_STATIC = [
+  {id:'s1',name:'Green Charge Station',   addr:'Near Metro Gate 2, Sector 18, Noida',   dist:'0.8 km',power:'50kW DC',  cost:12,slots:genSlots(9,18),pin:{x:'18%',y:'30%'},isStatic:true},
+  {id:'s2',name:'FastVolt EV Hub',        addr:'Connaught Place Ring Road, New Delhi',   dist:'2.1 km',power:'150kW DC', cost:18,slots:genSlots(8,20),pin:{x:'55%',y:'18%'},isStatic:true},
+  {id:'s3',name:'City Charge Point',      addr:'DLF Cyber Hub, Gurugram',                dist:'3.4 km',power:'7.4kW AC', cost:6, slots:genSlots(9,17),pin:{x:'80%',y:'36%'},isStatic:true},
+  {id:'s4',name:'EcoVolt Station',        addr:'Central Market, Lajpat Nagar, Delhi',    dist:'4.2 km',power:'50kW DC',  cost:12,slots:genSlots(8,20,2),pin:{x:'30%',y:'58%'},isStatic:true},
+  {id:'s5',name:'ChargeHub — Saket',      addr:'Select CityWalk Mall, Saket, New Delhi', dist:'5.1 km',power:'50kW+AC',  cost:14,slots:genSlots(10,19),pin:{x:'62%',y:'65%'},isStatic:true},
+  {id:'s6',name:'PowerDock — Vasant Kunj',addr:'Ambience Mall, Vasant Kunj, Delhi',      dist:'6.7 km',power:'7.4kW AC', cost:6, slots:genSlots(9,19,2),pin:{x:'14%',y:'78%'},isStatic:true},
+];
+
+function genSlots(start,end,step=1){
+  const s=[];
+  for(let h=start;h<end;h+=step) s.push(String(h).padStart(2,'0')+':00');
+  return s;
+}
+
+function getStations(){
+  const reg=DB.regStations.map((rs,i)=>({
+    id:rs.id,
+    name:rs.stationName,
+    addr:rs.address,
+    dist:'Nearby',
+    power:rs.chargerType,
+    cost:10,
+    slots:genSlots(8,20),
+    pin:{x:(20+i*15)+'%',y:(40+i*10)+'%'},
+    numChargers:rs.numChargers,
+    isRegistered:true,
+    ownerName:rs.ownerName,
+  }));
+  return [...STATIONS_STATIC, ...reg];
+}
+
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+let CU=null, selDate=null, selSt=null, selSlot=null, selPwr={kw:'7.4',rate:6}, bkFilt='upcoming', stFilt=[];
+let ownerStation=null; // current logged-in owner's station object
+let activeTimers={}; // chargerId -> { interval, endTime }
+let cameraStream=null; // active camera stream
+let scanChargerId=null; // charger being scanned
+let regMap=null, regMarker=null, regLat=null, regLng=null;
+let liveRefreshInterval=null;
+
+// Seed demo users
+(function(){
+  if(!DB.users.length){
+    DB.addUser({name:'Rahul Sharma',  plate:'MH12AB1234',mobile:'9999999999',model:'Tata Nexon EV',  connector:'CCS2',   battery:'40'});
+    DB.addUser({name:'Priya Mehta',   plate:'DL8CAB5678', mobile:'8888888888',model:'MG ZS EV',       connector:'CCS2',   battery:'50'});
+    DB.addUser({name:'Amit Verma',    plate:'UP16BX9900', mobile:'7777777777',model:'Hyundai Kona EV',connector:'CHAdeMO',battery:'39'});
+  }
+})();
+
+// ═══════════════════════════════════════════════════════════════
+// AUTH HELPERS
+// ═══════════════════════════════════════════════════════════════
+function setRole(r){
+  document.getElementById('rt-c').classList.toggle('active',r==='customer');
+  document.getElementById('rt-o').classList.toggle('active',r==='owner');
+  document.getElementById('sec-customer').style.display=r==='customer'?'':'none';
+  document.getElementById('sec-owner').style.display=r==='owner'?'':'none';
+  clearAlerts();
+  if(r==='owner') setTimeout(initRegMap,200);
+}
+function setFormTab(t){
+  ['ft-li','ft-rg'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  ['fp-login','fp-reg'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  document.getElementById('ft-'+t.replace('login','li').replace('register','rg')).classList.add('active');
+  document.getElementById('fp-'+t.replace('login','login').replace('register','reg')).classList.add('active');
+  clearAlerts();
+}
+function setOwnerTab(t){
+  ['ow-ft-li','ow-ft-rg'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  ['ow-fp-login','ow-fp-reg'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  document.getElementById('ow-ft-'+t.replace('login','li').replace('register','rg')).classList.add('active');
+  document.getElementById('ow-fp-'+t.replace('login','login').replace('register','reg')).classList.add('active');
+  clearAlerts();
+  if(t==='register') setTimeout(initRegMap,300);
+}
+function clearAlerts(){ ['li-err','li-ok','rg-err','rg-ok','ow-err','ow-ok','owrg-err','owrg-ok'].forEach(id=>{ const el=document.getElementById(id); if(el) el.classList.remove('show'); }); }
+function showAl(id,msg){ const el=document.getElementById(id); if(!el) return; el.classList.add('show'); const m=document.getElementById(id+'-m'); if(m&&msg) m.textContent=msg; }
+function setBtn(id,loading,lbl){ const b=document.getElementById(id); if(!b) return; b.disabled=loading; b.innerHTML=loading?'<span class="spinner"></span> Please wait...':(lbl||'Submit'); }
+
+// ─ Customer Login ─
+function doLogin(){
+  clearAlerts();
+  const pl=document.getElementById('li-plate').value.trim().toUpperCase();
+  const mb=document.getElementById('li-mob').value.trim();
+  if(!pl){showAl('li-err','Please enter your vehicle number plate.');return;}
+  if(!mb){showAl('li-err','Please enter your mobile number.');return;}
+  if(!/^\d{10}$/.test(mb)){showAl('li-err','Mobile number must be exactly 10 digits.');return;}
+  setBtn('li-btn',true,'Login');
+  setTimeout(()=>{
+    const u=DB.findUser(pl,mb);
+    setBtn('li-btn',false,'Login');
+    if(!u){ showAl('li-err','Login credentials are wrong. Please try again.'); return; }
+    DB.setSession(u); CU=u; showAl('li-ok','');
+    setTimeout(loadHome,800);
+  },700);
+}
+
+// ─ Customer Register ─
+function doRegister(){
+  clearAlerts();
+  const name=document.getElementById('rg-name').value.trim();
+  const plate=document.getElementById('rg-plate').value.trim().toUpperCase();
+  const mob=document.getElementById('rg-mob').value.trim();
+  const model=document.getElementById('rg-model').value.trim();
+  const con=document.getElementById('rg-con').value;
+  const bat=document.getElementById('rg-bat').value.trim();
+  if(!name||!plate||!mob||!model||!con||!bat){showAl('rg-err','All fields are required.');return;}
+  if(!/^\d{10}$/.test(mob)){showAl('rg-err','Mobile number must be 10 digits.');return;}
+  if(plate.length<5){showAl('rg-err','Enter a valid number plate (e.g. MH12AB1234).');return;}
+  if(DB.plateTaken(plate)){showAl('rg-err','This plate is already registered. Please log in instead.');return;}
+  setBtn('rg-btn',true,'Register Vehicle');
+  setTimeout(()=>{
+    DB.addUser({name,plate,mobile:mob,model,connector:con,battery:bat,createdAt:new Date().toISOString()});
+    setBtn('rg-btn',false,'Register Vehicle');
+    document.getElementById('rg-ok').classList.add('show');
+    setTimeout(()=>setFormTab('login'),1800);
+  },600);
+}
+
+// ─ Owner Login ─
+function doOwnerLogin(){
+  clearAlerts();
+  const sn=document.getElementById('ow-station').value.trim();
+  const lic=document.getElementById('ow-lic').value.trim();
+  const pw=document.getElementById('ow-pass').value;
+  if(!sn||!lic||!pw){showAl('ow-err','Please fill all fields.');return;}
+  setBtn('ow-btn',true,'Login');
+  setTimeout(()=>{
+    setBtn('ow-btn',false,'Login to Station Portal');
+    const st=DB.findOwnerStation(sn,lic,pw);
+    if(!st){ showAl('ow-err','Invalid station name, license number or password. Please try again.'); return; }
+    DB.setOwnerSession(st); ownerStation=st;
+    DB.initChargers(st.id,parseInt(st.numChargers),st.chargerType);
+    showAl('ow-ok','');
+    setTimeout(loadOwnerPortal,800);
+  },700);
+}
+
+// ─ Owner Register ─
+function doOwnerRegister(){
+  clearAlerts();
+  const sn=document.getElementById('owrg-name').value.trim();
+  const on=document.getElementById('owrg-owner').value.trim();
+  const mob=document.getElementById('owrg-mob').value.trim();
+  const lic=document.getElementById('owrg-lic').value.trim();
+  const num=document.getElementById('owrg-num').value.trim();
+  const type=document.getElementById('owrg-type').value;
+  const addr=document.getElementById('owrg-addr').value.trim();
+  const pass=document.getElementById('owrg-pass').value;
+  const pass2=document.getElementById('owrg-pass2').value;
+  if(!sn||!on||!mob||!lic||!num||!type||!addr||!pass||!pass2){showAl('owrg-err','All fields are required.');return;}
+  if(!/^\d{10}$/.test(mob)){showAl('owrg-err','Mobile number must be exactly 10 digits.');return;}
+  if(parseInt(num)<1){showAl('owrg-err','Number of chargers must be at least 1.');return;}
+  if(pass!==pass2){showAl('owrg-err','Passwords do not match.');return;}
+  if(DB.licTaken(lic)){showAl('owrg-err','This license number is already registered. Please login.');return;}
+  if(regLat===null||regLng===null){showAl('owrg-err','Please select your station location on the map.');return;}
+  setBtn('owrg-btn',true,'Register Station');
+  setTimeout(()=>{
+    const station={
+      id:'rst_'+Date.now(),
+      stationName:sn, ownerName:on, mobile:mob, licenseNo:lic,
+      numChargers:parseInt(num), chargerType:type, address:addr,
+      password:pass, lat:regLat, lng:regLng,
+      createdAt:new Date().toISOString()
+    };
+    DB.addRegStation(station);
+    DB.initChargers(station.id,parseInt(num),type);
+    setBtn('owrg-btn',false,'Register Station');
+    document.getElementById('owrg-ok').classList.add('show');
+    stFilt=getStations();
+    setTimeout(()=>setOwnerTab('login'),2000);
+  },700);
+}
+
+function doLogout(){
+  DB.clearSession(); CU=null; selSt=null; selSlot=null;
+  if(liveRefreshInterval) clearInterval(liveRefreshInterval);
+  showPage('login-page'); clearAlerts();
+  document.getElementById('li-plate').value='';
+  document.getElementById('li-mob').value='';
+}
+
+function doOwnerLogout(){
+  DB.clearOwnerSession(); ownerStation=null;
+  stopAllTimers();
+  showPage('login-page'); clearAlerts();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// LEAFLET MAP (owner registration)
+// ═══════════════════════════════════════════════════════════════
+function initRegMap(){
+  if(regMap) return;
+  const mapEl=document.getElementById('reg-map');
+  if(!mapEl||!window.L) return;
+  regMap=L.map('reg-map').setView([28.6139,77.2090],12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(regMap);
+  regMap.on('click',function(e){
+    regLat=e.latlng.lat; regLng=e.latlng.lng;
+    if(regMarker) regMarker.remove();
+    regMarker=L.marker([regLat,regLng]).addTo(regMap).bindPopup('⚡ Your Station').openPopup();
+    document.getElementById('map-coord-hint').textContent=`📍 Location set: ${regLat.toFixed(5)}, ${regLng.toFixed(5)}`;
+    document.getElementById('map-coord-hint').style.color='var(--green)';
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PAGE ROUTING
+// ═══════════════════════════════════════════════════════════════
+function showPage(id){ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active')); document.getElementById(id).classList.add('active'); }
+function showSec(sec,btn){
+  document.getElementById('s-home').style.display=sec==='home'?'flex':'none';
+  document.getElementById('s-bookings').style.display=sec==='bookings'?'flex':'none';
+  document.querySelectorAll('.nav-link').forEach(l=>l.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  if(sec==='bookings') renderBks(bkFilt);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HOME PAGE
+// ═══════════════════════════════════════════════════════════════
+function loadHome(){
+  showPage('home-page');
+  document.getElementById('nav-pl').textContent=CU.plate;
+  buildDates();
+  stFilt=getStations();
+  renderSt(stFilt);
+  buildPins(stFilt);
+  showSec('home');
+  setupLiveUpdates();
+}
+
+function setupLiveUpdates(){
+  if(liveRefreshInterval) clearInterval(liveRefreshInterval);
+  liveRefreshInterval=setInterval(()=>{ renderSt(stFilt); if(selSt) refreshDdLiveChargers(selSt); buildPins(stFilt); },5000);
+  window.addEventListener('storage',()=>{ renderSt(stFilt); if(selSt) refreshDdLiveChargers(selSt); buildPins(stFilt); });
+}
+
+function getChargerAvailability(st){
+  if(!st.isRegistered) return null;
+  const chs=DB.getChargers(st.id);
+  if(!chs.length) return null;
+  const avail=chs.filter(c=>c.status==='available').length;
+  const total=chs.length;
+  const charging=chs.filter(c=>c.status==='charging').length;
+  return {avail,total,charging};
+}
+
+function buildDates(){
+  const c=document.getElementById('date-chips'); c.innerHTML='';
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const today=new Date();
+  for(let i=0;i<7;i++){
+    const d=new Date(today); d.setDate(today.getDate()+i);
+    const ds=d.toISOString().split('T')[0];
+    const chip=document.createElement('div');
+    chip.className='d-chip'+(i===0?' sel':'');
+    chip.innerHTML=`<div class="dd">${i===0?'Today':days[d.getDay()]}</div><div class="dn">${d.getDate()}</div>`;
+    chip.onclick=()=>{ document.querySelectorAll('.d-chip').forEach(x=>x.classList.remove('sel')); chip.classList.add('sel'); selDate=ds; renderSt(stFilt); if(selSt) openDd(selSt); };
+    if(i===0) selDate=ds;
+    c.appendChild(chip);
+  }
+}
+
+function filterSt(q){
+  const f=q.trim().toLowerCase();
+  stFilt=f?getStations().filter(s=>s.name.toLowerCase().includes(f)||s.addr.toLowerCase().includes(f)||s.power.toLowerCase().includes(f)):getStations();
+  document.getElementById('st-count').textContent=stFilt.length+' station'+(stFilt.length!==1?'s':'')+' found';
+  renderSt(stFilt);
+}
+
+function renderSt(list){
+  const el=document.getElementById('st-list'); el.innerHTML='';
+  document.getElementById('st-count').textContent=list.length+' station'+(list.length!==1?'s':'')+' found';
+  if(!list.length){ el.innerHTML='<div style="text-align:center;padding:32px;color:var(--muted)">No stations found.</div>'; return; }
+  list.forEach(st=>{
+    const bk=st.slots.filter(s=>DB.isBooked(st.id,selDate,s)).length;
+    const av=st.slots.length-bk;
+    const stat=av===0?'full':av<=2?'busy':'open';
+    const chargerInfo=getChargerAvailability(st);
+    const card=document.createElement('div');
+    card.className='station-card'+(selSt?.id===st.id?' selected':'');
+    card.id='sc-'+st.id;
+    let liveBadge='';
+    if(chargerInfo!==null){
+      const liveColor=chargerInfo.avail===0?'var(--red)':chargerInfo.avail<=1?'var(--yellow)':'var(--green)';
+      liveBadge=`<div class="live-badge" style="background:${chargerInfo.avail===0?'var(--red-bg)':chargerInfo.avail<=1?'var(--yellow-bg)':'var(--green-bg)'};color:${liveColor};display:inline-flex;width:fit-content">
+        <div class="live-dot" style="background:${liveColor}"></div>
+        Live: ${chargerInfo.avail}/${chargerInfo.total} chargers free
+      </div>`;
+    }
+    card.innerHTML=`
+      <div class="sc-hdr"><div class="sc-name">${st.name}</div><div class="sc-dist">📍 ${st.dist}</div></div>
+      <div class="sc-addr">🏢 ${st.addr}</div>
+      ${liveBadge}
+      <div class="sc-row">
+        <span class="badge ${stat==='open'?'badge-green':stat==='busy'?'badge-yellow':'badge-red'}">${stat==='open'?'✅ '+av+' Slots Available':stat==='busy'?'⚠️ '+av+' Left':'❌ Full'}</span>
+        <span class="badge badge-grey">⚡ ${st.power}</span>
+        <span class="badge badge-grey">₹${st.cost}/kWh</span>
+        ${st.isRegistered?'<span class="badge badge-blue">✓ Verified</span>':''}
+      </div>
+      <div class="slots-count">${av} Slot${av!==1?'s':''} Available</div>
+      <button class="book-btn" onclick="handleCardBook(event,'${st.id}')" ${av===0?'disabled':''}>Book Slot</button>
+    `;
+    card.onclick=(e)=>{ if(e.target.closest('.book-btn')) return; openDd(st); };
+    el.appendChild(card);
+  });
+}
+
+function handleCardBook(e,sid){ e.stopPropagation(); const st=getStations().find(s=>s.id===sid); if(st) openDd(st); }
+
+function openDd(st){
+  selSt=st; selSlot=null;
+  document.querySelectorAll('.station-card').forEach(c=>c.classList.remove('selected'));
+  const sc=document.getElementById('sc-'+st.id);
+  if(sc){ sc.classList.add('selected'); sc.scrollIntoView({behavior:'smooth',block:'nearest'}); }
+  document.querySelectorAll('.map-pin').forEach(p=>p.classList.remove('active'));
+  const pin=document.getElementById('pin-'+st.id); if(pin) pin.classList.add('active');
+  document.getElementById('dd-name').textContent=st.name;
+  document.getElementById('dd-addr').textContent='📍 '+st.addr;
+  const bk=st.slots.filter(s=>DB.isBooked(st.id,selDate,s)).length;
+  const av=st.slots.length-bk;
+  const stat=av===0?'full':av<=2?'busy':'open';
+  document.getElementById('dd-meta').innerHTML=`
+    <span class="badge ${stat==='open'?'badge-green':stat==='busy'?'badge-yellow':'badge-red'}">${stat==='open'?'✅ '+av+' Available':stat==='busy'?'⚠️ '+av+' Left':'❌ Full'}</span>
+    <span class="badge badge-grey">⚡ ${st.power}</span>
+    <span class="badge badge-grey">💳 ₹${st.cost}/kWh</span>
+    <span class="badge badge-grey">📏 ${st.dist}</span>
+  `;
+  refreshDdLiveChargers(st);
+  const sg=document.getElementById('dd-slots'); sg.innerHTML='';
+  st.slots.forEach(slot=>{
+    const taken=DB.isBooked(st.id,selDate,slot);
+    const mine=DB.isMine(CU.plate,st.id,selDate,slot);
+    const btn=document.createElement('button');
+    btn.className='slot-btn'+(mine?' mine':taken?' taken':' open');
+    btn.textContent=slot+(mine?' ★':taken?' ✗':'');
+    btn.title=mine?'Your booking':taken?'Already booked':'Click to select';
+    if(!taken&&!mine) btn.onclick=()=>{
+      selSlot=slot;
+      document.querySelectorAll('#dd-slots .slot-btn.open').forEach(b=>b.classList.remove('picked'));
+      btn.classList.add('picked');
+      document.getElementById('dd-book').textContent='⚡ Book '+slot;
+    };
+    sg.appendChild(btn);
+  });
+  document.getElementById('dd-book').textContent='⚡ Book Slot';
+  document.getElementById('dd').style.display='';
+}
+
+function refreshDdLiveChargers(st){
+  const el=document.getElementById('dd-live-chargers');
+  if(!el) return;
+  const chargerInfo=getChargerAvailability(st);
+  if(!chargerInfo){ el.innerHTML=''; return; }
+  const chs=DB.getChargers(st.id);
+  const chargingCars=chs.filter(c=>c.status==='charging'&&c.plate).map(c=>`<span class="badge badge-yellow" style="font-family:monospace">⚡ ${c.plate}</span>`).join('');
+  el.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+    <div class="live-badge" style="background:var(--green-bg);color:var(--green);margin:0">
+      <div class="live-dot" style="background:var(--green)"></div>Live Chargers: ${chargerInfo.avail}/${chargerInfo.total} Available
+    </div>
+    ${chargingCars}
+  </div>`;
+}
+
+function closeDd(){
+  document.getElementById('dd').style.display='none';
+  selSt=null; selSlot=null;
+  document.querySelectorAll('.station-card').forEach(c=>c.classList.remove('selected'));
+  document.querySelectorAll('.map-pin').forEach(p=>p.classList.remove('active'));
+}
+
+function buildPins(list){
+  const c=document.getElementById('map-pins'); c.innerHTML='';
+  list.forEach(st=>{
+    const bk=st.slots.filter(s=>DB.isBooked(st.id,selDate,s)).length;
+    const av=st.slots.length-bk;
+    const stat=av===0?'full':av<=2?'busy':'';
+    const pin=document.createElement('div');
+    pin.className='map-pin'; pin.id='pin-'+st.id;
+    pin.style.left=st.pin.x; pin.style.top=st.pin.y;
+    pin.title=st.name+' — '+av+' slots';
+    pin.innerHTML=`<div class="pin-bub ${stat}">⚡ ${av} open</div><div class="pin-tail ${stat}"></div><div class="pin-dot ${stat}"></div>`;
+    pin.onclick=()=>openDd(st);
+    c.appendChild(pin);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BOOKING MODAL
+// ═══════════════════════════════════════════════════════════════
+function openModal(){
+  if(!selSlot){toast('⚠️','Please select a time slot first.','err');return;}
+  selPwr={kw:'7.4',rate:6};
+  document.querySelectorAll('.pwr-opt').forEach((o,i)=>o.classList.toggle('sel',i===0));
+  document.getElementById('m-st').textContent=selSt.name;
+  document.getElementById('m-dt').textContent=fmtDate(selDate);
+  document.getElementById('m-sl').textContent=selSlot+' – '+addH(selSlot);
+  document.getElementById('m-pl').textContent=CU.plate;
+  updCost();
+  document.getElementById('m-err').classList.remove('show');
+  document.getElementById('modal-ov').classList.add('show');
+}
+function pickPwr(el,kw,type,rate){ document.querySelectorAll('.pwr-opt').forEach(o=>o.classList.remove('sel')); el.classList.add('sel'); selPwr={kw,rate}; updCost(); }
+function updCost(){ document.getElementById('m-ct').textContent='₹'+Math.round(parseFloat(selPwr.kw)*selPwr.rate)+' (est.)'; }
+function closeModal(){ document.getElementById('modal-ov').classList.remove('show'); }
+
+function confirmBook(){
+  if(!selSt||!selSlot) return;
+  if(DB.isBooked(selSt.id,selDate,selSlot)){
+    const e=document.getElementById('m-err'); e.textContent='This slot was just taken. Please select another.'; e.classList.add('show'); return;
+  }
+  const btn=document.getElementById('m-conf'); btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Booking...';
+  setTimeout(()=>{
+    const cost=Math.round(parseFloat(selPwr.kw)*selPwr.rate);
+    DB.addBooking({id:'bk_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),plate:CU.plate,sid:selSt.id,stationName:selSt.name,stationAddr:selSt.addr,date:selDate,slot:selSlot,power:selPwr.kw,cost,createdAt:new Date().toISOString()});
+    btn.disabled=false; btn.innerHTML='Confirm Booking';
+    closeModal(); openDd(selSt); renderSt(stFilt); buildPins(stFilt);
+    toast('⚡','Slot '+selSlot+' booked at '+selSt.name.split('—')[0].trim()+'!','');
+  },700);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MY BOOKINGS
+// ═══════════════════════════════════════════════════════════════
+function bkFilter(f,btn){ bkFilt=f; document.querySelectorAll('.bk-tab').forEach(b=>b.classList.remove('active')); if(btn) btn.classList.add('active'); renderBks(f); }
+function renderBks(filter){
+  const today=new Date().toISOString().split('T')[0];
+  let bks=DB.myBks(CU.plate);
+  if(filter==='upcoming') bks=bks.filter(b=>b.date>=today);
+  else if(filter==='past') bks=bks.filter(b=>b.date<today);
+  bks.sort((a,b)=>a.date.localeCompare(b.date)||a.slot.localeCompare(b.slot));
+  document.getElementById('bk-sub').textContent=bks.length+' booking'+(bks.length!==1?'s':'');
+  const el=document.getElementById('bk-list'); el.innerHTML='';
+  if(!bks.length){ el.innerHTML=`<div class="empty-bk"><span class="eico">📅</span>No ${filter} bookings found.<br><span style="font-size:12px">Go to Home → select a station → pick a slot.</span></div>`; return; }
+  bks.forEach(b=>{
+    const card=document.createElement('div'); card.className='bk-card';
+    card.innerHTML=`
+      <div class="bk-ico">⚡</div>
+      <div class="bk-info">
+        <div class="bk-nm">${b.stationName}</div>
+        <div class="bk-meta"><span>📅 ${fmtDate(b.date)}</span><span>🕐 ${b.slot}–${addH(b.slot)}</span><span>⚡ ${b.power} kW</span><span>🚘 ${b.plate}</span></div>
+      </div>
+      <div class="bk-right">
+        <div class="bk-cost">₹${b.cost}</div>
+        ${b.date>=today?`<button class="bk-cancel" onclick="cancelBk('${b.id}')">✕ Cancel</button>`:'<span style="font-size:11px;color:var(--muted)">Completed</span>'}
+      </div>`;
+    el.appendChild(card);
+  });
+}
+function cancelBk(id){ if(!confirm('Cancel this booking?')) return; DB.delBooking(id); renderBks(bkFilt); renderSt(stFilt); buildPins(stFilt); toast('🗑️','Booking cancelled.',''); }
+
+// ═══════════════════════════════════════════════════════════════
+// OWNER PORTAL
+// ═══════════════════════════════════════════════════════════════
+function loadOwnerPortal(){
+  const s=DB.getOwnerSession();
+  if(!s){ showPage('login-page'); return; }
+  ownerStation=s;
+  showPage('owner-portal-page');
+  document.getElementById('portal-station-name-nav').textContent=s.stationName;
+  document.getElementById('portal-owner-name-nav').textContent='👤 '+s.ownerName;
+  document.getElementById('portal-station-title').textContent=s.stationName;
+  document.getElementById('portal-station-sub').textContent='📍 '+s.address+' · License: '+s.licenseNo+' · '+s.chargerType;
+  renderChargerGrid();
+  renderPortalBookings();
+  startChargerLiveUpdate();
+}
+
+function startChargerLiveUpdate(){
+  if(window._ownerInterval) clearInterval(window._ownerInterval);
+  window._ownerInterval=setInterval(()=>{ renderChargerGrid(); renderPortalBookings(); },3000);
+}
+
+function renderChargerGrid(){
+  if(!ownerStation) return;
+  const chs=DB.getChargers(ownerStation.id);
+  const avail=chs.filter(c=>c.status==='available').length;
+  const charging=chs.filter(c=>c.status==='charging').length;
+  const maint=chs.filter(c=>c.status==='maintenance').length;
+  document.getElementById('stat-total').textContent=chs.length;
+  document.getElementById('stat-avail').textContent=avail;
+  document.getElementById('stat-charging').textContent=charging;
+  document.getElementById('stat-maint').textContent=maint;
+  const grid=document.getElementById('charger-grid');
+  grid.innerHTML='';
+  chs.forEach(ch=>{
+    const card=document.createElement('div');
+    card.className='charger-card '+ch.status;
+    card.onclick=()=>openChargerAction(ch);
+    let timerHtml='';
+    if(ch.status==='charging'&&ch.sessionEnd){
+      const rem=Math.max(0,Math.floor((ch.sessionEnd-Date.now())/1000));
+      timerHtml=`<div class="charger-timer">⏱ ${fmtSecs(rem)}</div>`;
+    }
+    let plateHtml='';
+    if(ch.plate) plateHtml=`<div class="charger-plate">🚘 ${ch.plate}</div>`;
+    const statusIcons={available:'🟢',charging:'🔋',maintenance:'🔧'};
+    const statusLabels={available:'Available',charging:'Charging',maintenance:'Maintenance'};
+    card.innerHTML=`
+      <div class="charger-id">CHARGER #${ch.id}</div>
+      <span class="charger-icon">${statusIcons[ch.status]||'⚡'}</span>
+      <div class="charger-status ${ch.status}">${statusLabels[ch.status]||ch.status}</div>
+      ${plateHtml}
+      ${timerHtml}
+      <div class="charger-type-badge">${ch.type||ownerStation.chargerType}</div>
+      <div class="charger-action-hint">Tap to manage</div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function renderPortalBookings(){
+  if(!ownerStation) return;
+  const today=new Date().toISOString().split('T')[0];
+  const bks=DB.getStationBookings(ownerStation.id,today);
+  const el=document.getElementById('portal-bk-list');
+  if(!bks.length){ el.innerHTML=`<div style="text-align:center;padding:24px;color:var(--muted);font-size:13px">No bookings today for this station.</div>`; return; }
+  bks.sort((a,b)=>a.slot.localeCompare(b.slot));
+  const now=new Date();
+  const nowSlot=String(now.getHours()).padStart(2,'0')+':00';
+  el.innerHTML='';
+  bks.forEach(b=>{
+    const chs=DB.getChargers(ownerStation.id);
+    const assignedCh=chs.find(c=>c.plate===b.plate&&c.status==='charging');
+    let statusClass='pending', statusText='Pending';
+    if(assignedCh){ statusClass='active'; statusText=`Charger #${assignedCh.id}`; }
+    else if(b.slot<nowSlot){ statusClass='done'; statusText='Completed'; }
+    const row=document.createElement('div');
+    row.className='portal-bk-row';
+    row.innerHTML=`
+      <div class="portal-bk-time">${b.slot}</div>
+      <div class="portal-bk-plate">${b.plate}</div>
+      <div style="font-size:12px;color:var(--muted);flex:1;padding:0 8px">${b.stationName||''}</div>
+      <div class="portal-bk-status ${statusClass}">${statusText}</div>`;
+    el.appendChild(row);
+  });
+}
+
+// ─ Charger Action Modal ─
+let selectedCharger=null;
+function openChargerAction(ch){
+  selectedCharger=ch;
+  document.getElementById('ch-action-title').textContent=`Charger #${ch.id}`;
+  document.getElementById('ch-action-sub').textContent=ch.type||ownerStation.chargerType;
+  const statusColor={available:'var(--green)',charging:'var(--yellow)',maintenance:'var(--red)'};
+  const rem=ch.sessionEnd?Math.max(0,Math.floor((ch.sessionEnd-Date.now())/1000)):0;
+  document.getElementById('ch-action-status').innerHTML=`
+    <div class="ch-action-status-row"><span class="ch-action-status-key">Status</span><span class="ch-action-status-val" style="color:${statusColor[ch.status]||'var(--text)'}">${ch.status.toUpperCase()}</span></div>
+    ${ch.plate?`<div class="ch-action-status-row"><span class="ch-action-status-key">Vehicle</span><span class="ch-action-status-val" style="font-family:monospace;letter-spacing:1px">${ch.plate}</span></div>`:''}
+    ${ch.sessionEnd&&ch.status==='charging'?`<div class="ch-action-status-row"><span class="ch-action-status-key">Time Left</span><span class="ch-action-status-val" style="color:var(--yellow)">${fmtSecs(rem)}</span></div>`:''}
+  `;
+  const btns=document.getElementById('ch-action-btns');
+  btns.innerHTML='';
+  if(ch.status==='available'){
+    addActionBtn(btns,'start','📷','Start Session','Scan vehicle plate & validate booking',()=>{ closeChargerAction(); openCameraForCharger(ch.id); });
+    addActionBtn(btns,'maint','🔧','Set Maintenance','Take charger offline for maintenance',()=>{ setChargerMaintenance(ch.id); closeChargerAction(); });
+  } else if(ch.status==='charging'){
+    addActionBtn(btns,'end','⏹','End Session','Mark charging session as complete',()=>{ endChargerSession(ch.id); closeChargerAction(); });
+  } else if(ch.status==='maintenance'){
+    addActionBtn(btns,'avail','✅','Set Available','Bring charger back online',()=>{ setChargerAvailable(ch.id); closeChargerAction(); });
+    addActionBtn(btns,'end','⏹','End Maintenance','Same as above',()=>{ setChargerAvailable(ch.id); closeChargerAction(); });
+  }
+  addActionBtn(btns,'cancel-act','✕','Cancel','',()=>closeChargerAction());
+  document.getElementById('ch-action-overlay').classList.add('show');
+}
+
+function addActionBtn(container,cls,icon,label,desc,onClick){
+  const b=document.createElement('button');
+  b.className='ch-act-btn '+cls;
+  b.innerHTML=`<span class="act-icon">${icon}</span><div><div>${label}</div>${desc?`<div class="act-desc">${desc}</div>`:''}</div>`;
+  b.onclick=onClick;
+  container.appendChild(b);
+}
+
+function closeChargerAction(){ document.getElementById('ch-action-overlay').classList.remove('show'); selectedCharger=null; }
+
+function setChargerMaintenance(chId){
+  DB.updateCharger(ownerStation.id,chId,{status:'maintenance',plate:null,sessionStart:null,sessionEnd:null});
+  renderChargerGrid(); toast('🔧','Charger #'+chId+' set to maintenance.','');
+}
+function setChargerAvailable(chId){
+  DB.updateCharger(ownerStation.id,chId,{status:'available',plate:null,sessionStart:null,sessionEnd:null});
+  renderChargerGrid(); toast('✅','Charger #'+chId+' is now available.','');
+}
+function endChargerSession(chId){
+  DB.updateCharger(ownerStation.id,chId,{status:'available',plate:null,sessionStart:null,sessionEnd:null,bookingId:null});
+  renderChargerGrid(); renderPortalBookings(); toast('✅','Session ended. Charger #'+chId+' is now available.','');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// CAMERA SCAN
+// ═══════════════════════════════════════════════════════════════
+function openCameraForCharger(chId){
+  scanChargerId=chId;
+  document.getElementById('camera-overlay').classList.add('show');
+  document.getElementById('captured-preview').style.display='none';
+  document.getElementById('scan-status-wrap').style.display='none';
+  document.getElementById('cam-btn-row').innerHTML=`
+    <button class="cam-btn secondary" onclick="closeCamera()" id="cam-cancel-btn">Cancel</button>
+    <button class="cam-btn primary" onclick="captureFrame()" id="cam-capture-btn">📸 Capture Plate</button>
+  `;
+  document.getElementById('camera-feed-wrap').style.display='block';
+  document.getElementById('cam-overlay-txt').textContent='Point camera at vehicle number plate';
+  startCamera();
+}
+
+async function startCamera(){
+  try{
+    cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+    const vid=document.getElementById('camera-video');
+    vid.srcObject=cameraStream;
+    vid.play();
+    toast('📷','Camera ready. Position the number plate clearly.','');
+  }catch(e){
+    toast('⚠️','Camera not available. You can enter the plate manually.','err');
+    showManualEntry();
+  }
+}
+
+function showManualEntry(){
+  document.getElementById('camera-feed-wrap').style.display='none';
+  document.getElementById('scan-status-wrap').style.display='block';
+  document.getElementById('ocr-loading').style.display='none';
+  document.getElementById('scan-result-box').className='scan-result-box';
+  document.getElementById('scan-plate-input').value='';
+  document.getElementById('scan-booking-result').innerHTML='<span style="color:var(--muted);font-size:12px">Enter the vehicle number plate manually</span>';
+  document.getElementById('cam-btn-row').innerHTML=`
+    <button class="cam-btn secondary" onclick="closeCamera()">Cancel</button>
+    <button class="cam-btn primary" onclick="validateManualPlate()">✅ Validate & Start</button>
+  `;
+}
+
+async function captureFrame(){
+  const vid=document.getElementById('camera-video');
+  const canvas=document.getElementById('camera-canvas');
+  canvas.width=vid.videoWidth||640;
+  canvas.height=vid.videoHeight||480;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(vid,0,0);
+  stopCameraStream();
+  const dataUrl=canvas.toDataURL('image/jpeg',0.9);
+  const preview=document.getElementById('captured-preview');
+  preview.src=dataUrl; preview.style.display='block';
+  document.getElementById('camera-feed-wrap').style.display='none';
+  document.getElementById('scan-status-wrap').style.display='block';
+  document.getElementById('ocr-loading').style.display='flex';
+  document.getElementById('scan-result-box').className='scan-result-box';
+  document.getElementById('scan-booking-result').innerHTML='';
+  document.getElementById('cam-btn-row').innerHTML='<div style="color:var(--muted);font-size:13px;padding:8px">Scanning...</div>';
+  try{
+    const result=await Tesseract.recognize(dataUrl,'eng',{
+      tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ',
+    });
+    const rawText=result.data.text.toUpperCase().replace(/[^A-Z0-9]/g,'');
+    const plate=rawText.slice(0,12);
+    document.getElementById('ocr-loading').style.display='none';
+    document.getElementById('scan-plate-input').value=plate;
+    showScanResult(plate);
+  }catch(e){
+    document.getElementById('ocr-loading').style.display='none';
+    document.getElementById('scan-plate-input').value='';
+    showManualEntry();
+    toast('⚠️','Could not scan plate. Please enter manually.','err');
+  }
+}
+
+function showScanResult(plate){
+  const today=new Date().toISOString().split('T')[0];
+  const nowH=new Date().getHours();
+  const nowSlot=String(nowH).padStart(2,'0')+':00';
+  const prevSlot=String(nowH>0?nowH-1:0).padStart(2,'0')+':00';
+  let booking=DB.findBookingByPlate(ownerStation.id,plate,nowSlot)||DB.findBookingByPlate(ownerStation.id,plate,prevSlot);
+  if(!booking){
+    const allBks=DB.findBookingByPlateAny(ownerStation.id,plate,today);
+    if(allBks.length) booking=allBks[0];
+  }
+  let bookingHtml='';
+  let isValid=!!plate;
+  if(plate&&booking){
+    const endTime=addH(booking.slot);
+    const now=Date.now();
+    const endMs=parseTime(endTime);
+    isValid=true;
+    bookingHtml=`<div style="background:var(--green-bg);border:1px solid #C8E6C9;border-radius:8px;padding:10px;margin-top:8px">
+      <div style="color:var(--green);font-weight:700;margin-bottom:4px">✅ Booking Found!</div>
+      <div style="font-size:12px;color:var(--green)">Slot: ${booking.slot} – ${endTime} · ₹${booking.cost}</div>
+    </div>`;
+    document.getElementById('scan-result-box').className='scan-result-box success';
+  } else if(plate){
+    bookingHtml=`<div style="background:var(--yellow-bg);border:1px solid #FFE082;border-radius:8px;padding:10px;margin-top:8px">
+      <div style="color:var(--yellow);font-weight:700;margin-bottom:4px">⚠️ No Booking Found</div>
+      <div style="font-size:12px;color:#795548">No booking found for this plate today. You can still start a 1-hour walk-in session.</div>
+    </div>`;
+    document.getElementById('scan-result-box').className='scan-result-box';
+  }
+  document.getElementById('scan-booking-result').innerHTML=bookingHtml;
+  const startBtn=booking
+    ?`<button class="cam-btn primary" onclick="confirmStartSession()">⚡ Start Session</button>`
+    :`<button class="cam-btn primary" onclick="confirmStartSession()" style="background:var(--yellow)">⚡ Walk-in Session</button>`;
+  document.getElementById('cam-btn-row').innerHTML=`
+    <button class="cam-btn secondary" onclick="closeCamera()">Cancel</button>
+    ${plate?`<button class="cam-btn secondary" onclick="retakePhoto()">🔄 Retake</button>`:''}
+    ${isValid?startBtn:''}
+  `;
+}
+
+function validateManualPlate(){
+  const plate=document.getElementById('scan-plate-input').value.trim().toUpperCase();
+  if(plate.length<4){toast('⚠️','Please enter a valid plate number.','err');return;}
+  showScanResult(plate);
+}
+
+function confirmStartSession(){
+  const plate=document.getElementById('scan-plate-input').value.trim().toUpperCase();
+  if(!plate||plate.length<4){toast('⚠️','Invalid plate.','err');return;}
+  const today=new Date().toISOString().split('T')[0];
+  const nowH=new Date().getHours();
+  const nowSlot=String(nowH).padStart(2,'0')+':00';
+  const prevSlot=String(nowH>0?nowH-1:0).padStart(2,'0')+':00';
+  let booking=DB.findBookingByPlate(ownerStation.id,plate,nowSlot)||DB.findBookingByPlate(ownerStation.id,plate,prevSlot);
+  if(!booking){
+    const allBks=DB.findBookingByPlateAny(ownerStation.id,plate,today);
+    if(allBks.length) booking=allBks[0];
+  }
+  let sessionEnd;
+  if(booking){ sessionEnd=parseTime(addH(booking.slot)); }
+  else{ sessionEnd=Date.now()+3600000; } // 1 hour walk-in
+  DB.updateCharger(ownerStation.id,scanChargerId,{
+    status:'charging', plate, sessionStart:Date.now(), sessionEnd, bookingId:booking?.id||null
+  });
+  closeCamera();
+  renderChargerGrid(); renderPortalBookings();
+  toast('⚡','Charger #'+scanChargerId+' session started for '+plate+'!','');
+}
+
+function retakePhoto(){
+  document.getElementById('captured-preview').style.display='none';
+  document.getElementById('scan-status-wrap').style.display='none';
+  document.getElementById('camera-feed-wrap').style.display='block';
+  document.getElementById('cam-btn-row').innerHTML=`
+    <button class="cam-btn secondary" onclick="closeCamera()">Cancel</button>
+    <button class="cam-btn primary" onclick="captureFrame()">📸 Capture Plate</button>
+  `;
+  startCamera();
+}
+
+function stopCameraStream(){
+  if(cameraStream){ cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; }
+  document.getElementById('camera-video').srcObject=null;
+}
+
+function closeCamera(){
+  stopCameraStream();
+  document.getElementById('camera-overlay').classList.remove('show');
+  scanChargerId=null;
+}
+
+function parseTime(timeStr){
+  const [h,m]=timeStr.split(':').map(Number);
+  const d=new Date(); d.setHours(h,m,0,0);
+  if(d.getTime()<Date.now()) d.setDate(d.getDate()+1);
+  return d.getTime();
+}
+
+function stopAllTimers(){ Object.values(activeTimers).forEach(t=>clearInterval(t)); activeTimers={}; }
+
+// ═══════════════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════════════
+function fmtDate(ds){ const d=new Date(ds); const m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; const dy=['Sun','Mon','Tue','Wed','Thu','Fri','Sat']; return `${dy[d.getDay()]}, ${d.getDate()} ${m[d.getMonth()]} ${d.getFullYear()}`; }
+function addH(t){ const[h]=t.split(':').map(Number); return String((h+1)%24).padStart(2,'0')+':00'; }
+function fmtSecs(s){ if(s<=0) return '00:00'; const m=Math.floor(s/60); const sec=s%60; return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0'); }
+let _tt=null;
+function toast(ico,msg,type){ const el=document.getElementById('toast'); document.getElementById('t-ico').textContent=ico; document.getElementById('t-msg').textContent=msg; el.className='toast show'+(type==='err'?' err':''); if(_tt) clearTimeout(_tt); _tt=setTimeout(()=>el.classList.remove('show'),3500); }
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+(function(){
+  stFilt=getStations();
+  const s=DB.getSession();
+  if(s){ CU=s; loadHome(); return; }
+  const o=DB.getOwnerSession();
+  if(o){ ownerStation=o; loadOwnerPortal(); }
+})();
+
+// Close overlays on background click
+document.getElementById('ch-action-overlay').addEventListener('click',function(e){ if(e.target===this) closeChargerAction(); });
+document.getElementById('camera-overlay').addEventListener('click',function(e){ if(e.target===this) closeCamera(); });
+document.getElementById('modal-ov').addEventListener('click',function(e){ if(e.target===this) closeModal(); });
+</script>
+</body>
+</html>
